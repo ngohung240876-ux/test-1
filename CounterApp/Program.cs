@@ -1,4 +1,4 @@
-﻿// Counter program that counts from 1 to 100
+// Enhanced Counter Application - Now with emojis! that counts from 1 to 100
 Console.WriteLine("Counting from 1 to 100:");
 Console.WriteLine();
 

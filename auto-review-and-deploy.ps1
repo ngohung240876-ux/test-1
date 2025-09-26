@@ -347,7 +347,7 @@ Based on the changes detected, please review the following:
     $scriptFiles = @()
     
     foreach ($file in $gitStatus) {
-        $fileName = $file.Split(' ', 2)[1].Trim()
+        $fileName = $file -replace "^..\s+", ""  # Remove git status prefix (e.g., "M ")
         if ($fileName -match '\.(cs|csproj|sln)$') {
             $sourceFiles += $fileName
         } elseif ($fileName -match '\.(dll|exe|pdb|cache|json)$' -or $fileName -match '\\bin\\|\\obj\\') {
