@@ -226,77 +226,110 @@ $diffOutput
     # Use copilot to analyze the code
     Write-Info "Getting Copilot analysis..."
     try {
-        # Create a temp file with the analysis request
+        # Create a focused analysis prompt for the actual code changes
         $analysisPrompt = @"
-Please review the following code changes and provide suggestions for improvement, potential issues, and best practices:
+I have code changes that need review. Please analyze the following diff and provide a code review focusing on:
+
+1. Code quality and style improvements
+2. Potential bugs or issues
+3. Security considerations  
+4. Performance implications
+5. Best practices recommendations
+6. C# and .NET specific suggestions
+
+Here are the changes:
 
 $diffOutput
 
-Please analyze:
-1. Code quality and style
-2. Potential bugs or issues
-3. Security considerations
-4. Performance implications
-5. Best practices recommendations
-6. Documentation suggestions
+Please provide a structured code review with specific recommendations.
 "@
         
-        # Try to use copilot suggest command properly
-        $copilotAnalysis = $analysisPrompt | copilot suggest -t sh
-        if ($copilotAnalysis) {
-            $reviewContent += "`n$copilotAnalysis"
+        # Use copilot CLI with proper syntax and timeout
+        Write-Info "Running Copilot analysis (this may take a moment)..."
+        
+        # Use Start-Process to better control the copilot execution
+        $copilotProcess = Start-Process -FilePath "copilot" -ArgumentList @("-p", $analysisPrompt, "--allow-all-tools") -NoNewWindow -Wait -PassThru -RedirectStandardOutput "copilot_output.tmp" -RedirectStandardError "copilot_error.tmp"
+        
+        if ($copilotProcess.ExitCode -eq 0) {
+            $copilotAnalysis = Get-Content "copilot_output.tmp" -Raw -ErrorAction SilentlyContinue
+            if ($copilotAnalysis -and $copilotAnalysis.Trim()) {
+                $reviewContent += "`n## Copilot AI Analysis`n`n$copilotAnalysis"
+                Write-Success "Copilot analysis completed successfully"
+            } else {
+                throw "No analysis content returned from Copilot"
+            }
         } else {
-            throw "No analysis returned"
+            $errorOutput = Get-Content "copilot_error.tmp" -Raw -ErrorAction SilentlyContinue
+            throw "Copilot command failed with exit code $($copilotProcess.ExitCode). Error: $errorOutput"
         }
+        
+        # Clean up temp files
+        Remove-Item "copilot_output.tmp" -ErrorAction SilentlyContinue
+        Remove-Item "copilot_error.tmp" -ErrorAction SilentlyContinue
     }
     catch {
-        Write-Warning "Could not get Copilot analysis directly. Error: $($_.Exception.Message)"
-        Write-Info "Trying alternative copilot command..."
-        try {
-            # Alternative approach - just call copilot with the prompt
-            $tempFile = "temp_analysis.txt"
-            $analysisPrompt | Out-File -FilePath $tempFile -Encoding UTF8
-            $copilotAnalysis = Get-Content $tempFile | copilot suggest
-            Remove-Item $tempFile -ErrorAction SilentlyContinue
-            if ($copilotAnalysis) {
-                $reviewContent += "`n$copilotAnalysis"
-            } else {
-                throw "No analysis returned from alternative method"
-            }
-        }
-        catch {
-            Write-Warning "Alternative copilot method also failed. Adding manual analysis prompt."
-            $reviewContent += @"
+        Write-Warning "Could not get Copilot analysis automatically. Error: $($_.Exception.Message)"
+        Write-Info "Falling back to manual analysis template..."
+        
+        # Clean up temp files in case of error
+        Remove-Item "copilot_output.tmp" -ErrorAction SilentlyContinue
+        Remove-Item "copilot_error.tmp" -ErrorAction SilentlyContinue
+        
+        $reviewContent += @"
 
-## Manual Review Required
+## Manual Copilot Review Required
 
-*Automated Copilot analysis failed. Please run the following command manually for detailed analysis:*
+*Automated Copilot analysis encountered an issue. Please run the following command manually:*
 
-``````
-copilot suggest
+``````bash
+copilot -p "Please review the code changes shown above and provide suggestions for improvement, potential issues, and best practices" --allow-all-tools
 ``````
 
-**Then paste this prompt:**
-``````
-Please review the above code changes and provide suggestions for improvement, potential issues, and best practices.
-``````
-
-## Code Analysis Summary
+## Automated Code Analysis Summary
 
 ### Files Changed
 $($gitStatus -join "`n")
 
-### Content Summary
-- Total files: $($gitStatus.Count)
-- Review the changes above for:
-  - Code quality and style
-  - Potential bugs or security issues
-  - Performance considerations  
-  - Documentation needs
-  - Best practices adherence
+### Key Areas for Manual Review
+
+Based on the changes detected, please review the following:
+
+#### 1. Code Quality & Style
+- ✅ Follow Microsoft C# coding conventions
+- ✅ Use meaningful variable and method names
+- ✅ Ensure consistent code formatting
+- ✅ Check for proper use of language features
+
+#### 2. Potential Issues
+- ⚠️ Look for potential null reference exceptions
+- ⚠️ Validate loop conditions and bounds
+- ⚠️ Check for resource disposal (if applicable)
+- ⚠️ Ensure proper error handling
+
+#### 3. Security Considerations  
+- 🔒 Validate any user inputs
+- 🔒 Check for potential injection vulnerabilities
+- 🔒 Ensure sensitive data handling
+- 🔒 Review authentication/authorization
+
+#### 4. Performance Implications
+- ⚡ Look for efficient algorithms
+- ⚡ Check memory usage patterns
+- ⚡ Consider async/await where appropriate
+- ⚡ Optimize hot code paths
+
+#### 5. .NET Best Practices
+- 📚 Follow SOLID principles
+- 📚 Use appropriate design patterns
+- 📚 Leverage .NET 8 features effectively
+- 📚 Ensure proper documentation
+
+### Summary
+- **Total files changed**: $($gitStatus.Count)
+- **Analysis type**: Mixed (staged and unstaged changes)
+- **Recommendation**: Run manual Copilot analysis for detailed feedback
 
 "@
-        }
     }
     
     $reviewContent | Out-File -FilePath $reviewFile -Encoding UTF8
