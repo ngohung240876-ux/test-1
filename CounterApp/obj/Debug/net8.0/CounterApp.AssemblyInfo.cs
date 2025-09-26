@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("CounterApp")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+8ec648bd0e3d18f507e6149e78d0585fe498edbc")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a849910d755c095d43ddde1c63043693ff77e447")]
 [assembly: System.Reflection.AssemblyProductAttribute("CounterApp")]
 [assembly: System.Reflection.AssemblyTitleAttribute("CounterApp")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
