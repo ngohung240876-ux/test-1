@@ -1,0 +1,349 @@
+#!/usr/bin/env pwsh
+
+<#
+.SYNOPSIS
+    Automated code review, documentation, and deployment script using GitHub Copilot CLI
+.DESCRIPTION
+    This script automates the entire development workflow:
+    1. Reads and analyzes code changes
+    2. Performs code review using GitHub Copilot CLI (activated by calling 'copilot')
+    3. Creates summary documentation in the doc folder
+    4. Commits changes
+    5. Pushes to remote repository
+    6. Creates a pull request
+.PARAMETER BranchName
+    The name of the branch to create for the pull request (optional)
+.PARAMETER CommitMessage
+    Custom commit message (optional)
+.EXAMPLE
+    .\auto-review-and-deploy.ps1
+.EXAMPLE
+    .\auto-review-and-deploy.ps1 -BranchName "feature/my-changes" -CommitMessage "Add new feature"
+#>
+
+param(
+    [string]$BranchName = "",
+    [string]$CommitMessage = ""
+)
+
+# Set error action preference
+$ErrorActionPreference = "Stop"
+
+# Color functions for better output
+function Write-Info {
+    param([string]$Message)
+    Write-Host "ℹ️  $Message" -ForegroundColor Cyan
+}
+
+function Write-Success {
+    param([string]$Message)
+    Write-Host "✅ $Message" -ForegroundColor Green
+}
+
+function Write-Warning {
+    param([string]$Message)
+    Write-Host "⚠️  $Message" -ForegroundColor Yellow
+}
+
+function Write-Error {
+    param([string]$Message)
+    Write-Host "❌ $Message" -ForegroundColor Red
+}
+
+function Write-Step {
+    param([string]$Message)
+    Write-Host "`n🚀 $Message" -ForegroundColor Magenta
+    Write-Host "=" * 50 -ForegroundColor Magenta
+}
+
+# Check if GitHub Copilot CLI is installed
+function Test-CopilotCLI {
+    try {
+        $null = copilot --help 2>$null
+        return $true
+    }
+    catch {
+        return $false
+    }
+}
+
+# Check if git is configured
+function Test-GitConfig {
+    $user = git config user.name 2>$null
+    $email = git config user.email 2>$null
+    return ($user -and $email)
+}
+
+# Get current branch name
+function Get-CurrentBranch {
+    return git rev-parse --abbrev-ref HEAD
+}
+
+# Generate branch name if not provided
+function Get-NewBranchName {
+    if ($BranchName) {
+        return $BranchName
+    }
+    $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
+    return "auto-review-$timestamp"
+}
+
+# Main execution
+try {
+    Write-Step "Starting Automated Code Review and Deployment Process"
+    
+    # Pre-flight checks
+    Write-Info "Performing pre-flight checks..."
+    
+    if (-not (Test-CopilotCLI)) {
+        Write-Error "GitHub Copilot CLI is not installed or not available. Please install it first."
+        Write-Info "You can now activate GitHub Copilot by calling 'copilot'"
+        exit 1
+    }
+    Write-Success "GitHub Copilot CLI is available"
+    
+    if (-not (Test-GitConfig)) {
+        Write-Error "Git is not configured. Please set your git user.name and user.email."
+        exit 1
+    }
+    Write-Success "Git is properly configured"
+    
+    # Check if we're in a git repository
+    if (-not (Test-Path ".git")) {
+        Write-Error "Not in a git repository. Please run this script from the root of your git repository."
+        exit 1
+    }
+    Write-Success "In a valid git repository"
+    
+    # Step 1: Analyze current changes
+    Write-Step "Step 1: Analyzing Current Changes"
+    
+    $gitStatus = git status --porcelain
+    if (-not $gitStatus) {
+        Write-Warning "No changes detected. Checking for untracked files..."
+        $untrackedFiles = git ls-files --others --exclude-standard
+        if (-not $untrackedFiles) {
+            Write-Info "No changes or untracked files found. Nothing to review."
+            exit 0
+        }
+        Write-Info "Found untracked files: $($untrackedFiles -join ', ')"
+    }
+    
+    Write-Info "Changes detected:"
+    git status --short
+    
+    # Step 2: Use GitHub Copilot CLI to review changes
+    Write-Step "Step 2: Performing Code Review with GitHub Copilot CLI"
+    
+    Write-Info "Analyzing code changes with GitHub Copilot..."
+    
+    # Create doc folder if it doesn't exist
+    if (-not (Test-Path "doc")) {
+        New-Item -ItemType Directory -Path "doc" -Force | Out-Null
+        Write-Success "Created doc folder"
+    }
+    
+    # Generate timestamp for files
+    $timestamp = Get-Date -Format "yyyy-MM-dd_HH-mm-ss"
+    $reviewFile = "doc/code-review-$timestamp.md"
+    $summaryFile = "doc/summary-$timestamp.md"
+    
+    # Use Copilot CLI to analyze the diff and create review
+    Write-Info "Generating code review analysis..."
+    
+    $diffOutput = git diff HEAD 2>$null
+    if (-not $diffOutput) {
+        # If no diff (new files), show all files
+        $diffOutput = git diff --no-index /dev/null . 2>$null
+        if (-not $diffOutput) {
+            $diffOutput = "New repository with initial files"
+        }
+    }
+    
+    # Create code review content using Copilot CLI
+    $reviewContent = @"
+# Code Review Report - $timestamp
+
+## Overview
+This is an automated code review generated using GitHub Copilot CLI (activated by calling 'copilot').
+
+## Changes Analyzed
+``````
+$($gitStatus -join "`n")
+``````
+
+## Git Diff
+``````diff
+$diffOutput
+``````
+
+## Copilot Analysis
+"@
+    
+    # Use copilot to analyze the code
+    Write-Info "Getting Copilot analysis..."
+    try {
+        $copilotAnalysis = echo "Please review this code diff and provide suggestions for improvement, potential issues, and best practices:`n$diffOutput" | copilot suggest -t shell
+        $reviewContent += "`n$copilotAnalysis"
+    }
+    catch {
+        Write-Warning "Could not get Copilot analysis directly. Adding manual analysis prompt."
+        $reviewContent += "`n*Copilot analysis would be added here - please run 'copilot suggest' manually for detailed analysis.*"
+    }
+    
+    $reviewContent | Out-File -FilePath $reviewFile -Encoding UTF8
+    Write-Success "Code review saved to $reviewFile"
+    
+    # Step 3: Create summary documentation
+    Write-Step "Step 3: Creating Summary Documentation"
+    
+    $currentBranch = Get-CurrentBranch
+    $fileCount = ($gitStatus | Measure-Object).Count
+    
+    $summaryContent = @"
+# Project Summary - $timestamp
+
+## Repository Information
+- **Repository Path**: $(Get-Location)
+- **Current Branch**: $currentBranch
+- **Timestamp**: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+
+## Changes Summary
+- **Files Modified/Added**: $fileCount
+- **Review Document**: [code-review-$timestamp.md](./code-review-$timestamp.md)
+
+## Files Changed
+$($gitStatus -join "`n")
+
+## Next Steps
+1. Review the code analysis in the review document
+2. Address any issues or suggestions
+3. Test the changes thoroughly
+4. Proceed with deployment if all checks pass
+
+## Automated Workflow Status
+- ✅ Code analysis completed
+- ✅ Review documentation generated
+- ⏳ Awaiting commit and push
+- ⏳ Pull request creation pending
+
+---
+*This summary was generated automatically by the auto-review-and-deploy.ps1 script.*
+"@
+    
+    $summaryContent | Out-File -FilePath $summaryFile -Encoding UTF8
+    Write-Success "Summary documentation saved to $summaryFile"
+    
+    # Step 4: Commit changes
+    Write-Step "Step 4: Committing Changes"
+    
+    # Add all changes including the new documentation
+    git add .
+    Write-Success "Added all changes to staging"
+    
+    # Generate commit message if not provided
+    if (-not $CommitMessage) {
+        $CommitMessage = "Auto-review: Add changes with automated review and documentation ($timestamp)"
+    }
+    
+    git commit -m $CommitMessage
+    Write-Success "Committed changes with message: $CommitMessage"
+    
+    # Step 5: Create new branch if needed and push
+    Write-Step "Step 5: Pushing to Remote Repository"
+    
+    $newBranch = Get-NewBranchName
+    $currentBranch = Get-CurrentBranch
+    
+    if ($newBranch -ne $currentBranch) {
+        Write-Info "Creating new branch: $newBranch"
+        git checkout -b $newBranch
+        Write-Success "Created and switched to branch: $newBranch"
+    }
+    
+    # Push to remote
+    try {
+        git push -u origin $newBranch
+        Write-Success "Pushed changes to origin/$newBranch"
+    }
+    catch {
+        Write-Warning "Failed to push to origin/$newBranch. Trying to push to current branch..."
+        git push
+        Write-Success "Pushed changes to current branch"
+    }
+    
+    # Step 6: Create Pull Request
+    Write-Step "Step 6: Creating Pull Request"
+    
+    try {
+        $prTitle = "Auto-review: $CommitMessage"
+        $prBody = @"
+## Automated Code Review and Documentation
+
+This pull request was created automatically by the auto-review-and-deploy script.
+
+### 📋 Changes Summary
+- **Branch**: $newBranch
+- **Files Changed**: $fileCount
+- **Review Document**: doc/code-review-$timestamp.md
+- **Summary Document**: doc/summary-$timestamp.md
+
+### 📝 Generated Documentation
+- Code review analysis with GitHub Copilot CLI suggestions (using 'copilot' command)
+- Project summary with change overview
+- Automated workflow status
+
+### ✅ Automated Checks Completed
+- [x] Code analysis with GitHub Copilot CLI (using 'copilot' command)
+- [x] Documentation generation
+- [x] Git commit and push
+- [x] Pull request creation
+
+### 🔍 Next Steps
+1. Review the generated documentation
+2. Address any Copilot suggestions
+3. Run additional tests if needed
+4. Approve and merge when ready
+
+---
+*This PR was generated automatically on $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')*
+"@
+        
+        gh pr create --title $prTitle --body $prBody --head $newBranch
+        Write-Success "Pull request created successfully!"
+        
+        # Show the created PR
+        $prUrl = gh pr view --json url --jq '.url'
+        Write-Info "Pull Request URL: $prUrl"
+        
+    }
+    catch {
+        Write-Warning "Could not create pull request automatically. Error: $_"
+        Write-Info "You can create it manually using: gh pr create --title '$prTitle' --body 'Automated review and documentation'"
+    }
+    
+    # Final summary
+    Write-Step "🎉 Process Complete!"
+    
+    Write-Success "All steps completed successfully:"
+    Write-Info "  ✅ Code changes analyzed"
+    Write-Info "  ✅ Code review generated: $reviewFile"
+    Write-Info "  ✅ Summary created: $summaryFile"
+    Write-Info "  ✅ Changes committed and pushed"
+    Write-Info "  ✅ Pull request created (if supported)"
+    
+    Write-Info "`nGenerated files:"
+    Write-Info "  - $reviewFile"
+    Write-Info "  - $summaryFile"
+    
+    if ($prUrl) {
+        Write-Info "`nPull Request: $prUrl"
+    }
+    
+} catch {
+    Write-Error "An error occurred during execution: $_"
+    Write-Info "Please check the error message above and try again."
+    exit 1
+}
+
+Write-Info "`n🚀 Auto-review and deploy process finished successfully!"

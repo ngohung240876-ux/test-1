@@ -1,0 +1,15 @@
+D:\ANHANH\ngo\test-1\CounterApp\bin\Debug\net8.0\CounterApp.exe
+D:\ANHANH\ngo\test-1\CounterApp\bin\Debug\net8.0\CounterApp.deps.json
+D:\ANHANH\ngo\test-1\CounterApp\bin\Debug\net8.0\CounterApp.runtimeconfig.json
+D:\ANHANH\ngo\test-1\CounterApp\bin\Debug\net8.0\CounterApp.dll
+D:\ANHANH\ngo\test-1\CounterApp\bin\Debug\net8.0\CounterApp.pdb
+D:\ANHANH\ngo\test-1\CounterApp\obj\Debug\net8.0\CounterApp.GeneratedMSBuildEditorConfig.editorconfig
+D:\ANHANH\ngo\test-1\CounterApp\obj\Debug\net8.0\CounterApp.AssemblyInfoInputs.cache
+D:\ANHANH\ngo\test-1\CounterApp\obj\Debug\net8.0\CounterApp.AssemblyInfo.cs
+D:\ANHANH\ngo\test-1\CounterApp\obj\Debug\net8.0\CounterApp.csproj.CoreCompileInputs.cache
+D:\ANHANH\ngo\test-1\CounterApp\obj\Debug\net8.0\CounterApp.sourcelink.json
+D:\ANHANH\ngo\test-1\CounterApp\obj\Debug\net8.0\CounterApp.dll
+D:\ANHANH\ngo\test-1\CounterApp\obj\Debug\net8.0\refint\CounterApp.dll
+D:\ANHANH\ngo\test-1\CounterApp\obj\Debug\net8.0\CounterApp.pdb
+D:\ANHANH\ngo\test-1\CounterApp\obj\Debug\net8.0\CounterApp.genruntimeconfig.cache
+D:\ANHANH\ngo\test-1\CounterApp\obj\Debug\net8.0\ref\CounterApp.dll
